@@ -1,25 +1,106 @@
-import { Router } from "express"
+import { Router } from 'express'
+import {
+  createHabit,
+  getUserHabits,
+  getHabitById,
+  updateHabit,
+  deleteHabit,
+  logHabitCompletion,
+  completeHabit,
+  getHabitsByTag,
+  addTagsToHabit,
+  removeTagFromHabit,
+} from '../controllers/habitController.ts'
+import { authenticate } from '../middleware/auth.ts'
+import { validateBody, validateParams } from '../middleware/validation.ts'
+import { z } from 'zod'
 
 const router = Router()
 
-router.get('/', (req, res) => {
-    res.json({ message: 'List of habits' })
+// Apply authentication to all routes
+router.use(authenticate)
+
+// Validation schemas
+const createHabitSchema = z.object({
+  name: z.string().min(2).max(100),
+  description: z.string().max(500).optional(),
+  frequency: z.string(),
+  targetCount: z.number().optional(),
+  tagIds: z.array(z.string().uuid()).optional()
 })
 
-router.get('/:id', (req, res) => {
-    res.json({ message: `Details of habit ${req.params.id}` })
+const updateHabitSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
+  description: z.string().optional(),
+  frequency: z.enum(['daily', 'weekly', 'monthly']).optional(),
+  targetCount: z.number().int().positive().optional(),
+  isActive: z.boolean().optional(),
+  tagIds: z.array(z.string().uuid()).optional(),
 })
 
-router.post('/', (req, res) => {
-    res.status(201).json({ message: 'Habit created successfully' })
+const uuidSchema = z.object({
+  id: z.string().uuid('Invalid habit ID format'),
 })
 
-router.delete('/:id', (req, res) => {
-    res.status(204).json({ message: 'Habit deleted successfully' })
+const habitIdSchema = z.object({
+  habitId: z.string().uuid('Invalid habit ID format'),
 })
 
-router.post('/:id/complete', (req, res) => {
-    res.status(200).json({ message: `Habit ${req.params.id} marked as complete` })
+const logCompletionSchema = z.object({
+  note: z.string().optional(),
 })
+
+const tagIdSchema = z.object({
+  tagId: z.string().uuid('Invalid tag ID format'),
+})
+
+const habitTagSchema = z.object({
+  id: z.string().uuid('Invalid habit ID format'),
+  tagId: z.string().uuid('Invalid tag ID format'),
+})
+
+const addTagsSchema = z.object({
+  tagIds: z.array(z.string().uuid()).min(1, 'At least one tag ID is required'),
+})
+
+// Routes
+router.get('/', getUserHabits)
+router.get('/:id', validateParams(uuidSchema), getHabitById)
+router.post('/', validateBody(createHabitSchema), createHabit)
+router.put(
+  '/:id',
+  validateParams(uuidSchema),
+  validateBody(updateHabitSchema),
+  updateHabit
+)
+router.delete('/:id', validateParams(uuidSchema), deleteHabit)
+router.post(
+  '/:habitId/log',
+  validateParams(habitIdSchema),
+  validateBody(logCompletionSchema),
+  logHabitCompletion
+)
+
+// Completion endpoint
+router.post(
+  '/:id/complete',
+  validateParams(uuidSchema),
+  validateBody(logCompletionSchema),
+  completeHabit
+)
+
+// Tag-related endpoints
+router.get('/tag/:tagId', validateParams(tagIdSchema), getHabitsByTag)
+router.post(
+  '/:id/tags',
+  validateParams(uuidSchema),
+  validateBody(addTagsSchema),
+  addTagsToHabit
+)
+router.delete(
+  '/:id/tags/:tagId',
+  validateParams(habitTagSchema),
+  removeTagFromHabit
+)
 
 export default router
